@@ -349,7 +349,7 @@ export function App() {
           </div>
         )}
 
-        {tab === "overview" && <OverviewAndFieldPanel user={user} />}
+        {tab === "overview" && <OverviewAndFieldPanel user={user} onOpenCase={(id) => setSelectedCaseId(id)} />}
         {tab === "leaderboard" && <LeaderboardPanel />}
         {tab === "sentiment" && <SentimentPanel onOpenCase={(id) => setSelectedCaseId(id)} />}
         {tab === "governance" && isManagerOrExec && (

@@ -1,12 +1,27 @@
-import React, { useState } from "react";
-import { MapPin, Navigation } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import { Navigation, Layers } from "lucide-react";
 
-export interface GeoCityPoint {
+export interface GeoBorrowerPin {
+  case_id: string;
+  loan_account_number: string;
+  borrower_name: string;
   city: string;
   state: string;
-  mood: string;
-  avg_score: number;
-  case_count: number;
+  pin_code: string;
+  overdue_amount: number;
+  emi_amount: number;
+  dpd_days: number;
+  missed_emis: number;
+  is_default: boolean;
+  risk_score: number;
+  risk_tier: string;
+  status: string;
+  recommended_channel: string;
+  sentiment_label: string;
+  latitude: number;
+  longitude: number;
+  coord_source: string;
 }
 
 export interface GeoVisitPin {
@@ -19,149 +34,215 @@ export interface GeoVisitPin {
   created_at: string;
 }
 
-// Reference coordinates for Indian cities so city sentiment points plot accurately offline
-const CITY_COORDS: Record<string, [number, number]> = {
-  Mumbai: [19.076, 72.8777],
-  Pune: [18.5204, 73.8567],
-  Bengaluru: [12.9716, 77.5946],
-  Mysuru: [12.2958, 76.6394],
-  Chennai: [13.0827, 80.2707],
-  Coimbatore: [11.0168, 76.9558],
-  Hyderabad: [17.385, 78.4867],
-  "New Delhi": [28.6139, 77.209],
-  Gurugram: [28.4595, 77.0266],
-  Noida: [28.5355, 77.391],
-  Ahmedabad: [23.0225, 72.5714],
-  Surat: [21.1702, 72.8311],
-  Ludhiana: [30.901, 75.8573],
-  Kochi: [9.9312, 76.2673],
-};
+type FilterMode = "all" | "high_default" | "gps_visits" | "paid";
 
-// Equirectangular projection tuned to India bounding box: lat 7..36, lng 68..97
-const LAT_MIN = 7.0;
-const LAT_MAX = 36.5;
-const LNG_MIN = 68.0;
-const LNG_MAX = 96.5;
-const W = 440;
-const H = 480;
-
-function project(lat: number, lng: number): [number, number] {
-  const x = ((lng - LNG_MIN) / (LNG_MAX - LNG_MIN)) * (W - 60) + 30;
-  const y = ((LAT_MAX - lat) / (LAT_MAX - LAT_MIN)) * (H - 50) + 25;
-  return [x, y];
-}
-
-// Simplified crisp India silhouette polygon in (lat, lng) converted via project()
-const INDIA_OUTLINE_LATLNG: [number, number][] = [
-  [35.5, 74.5], [34.5, 77.8], [32.3, 79.0], [30.5, 79.8], [28.8, 81.0],
-  [27.5, 88.2], [28.2, 95.5], [26.8, 96.0], [23.5, 93.2], [22.0, 92.6],
-  [24.0, 89.8], [21.8, 88.5], [20.2, 86.6], [17.6, 83.2], [15.5, 80.2],
-  [13.0, 80.3], [10.3, 79.9], [8.1, 77.5], [9.9, 76.2], [12.9, 74.8],
-  [15.4, 73.8], [19.0, 72.8], [21.0, 72.6], [20.8, 70.4], [22.5, 69.0],
-  [23.8, 68.4], [24.7, 71.0], [27.0, 69.5], [29.5, 73.5], [32.4, 74.5],
+const QUICK_VIEWS: { label: string; center: [number, number]; zoom: number }[] = [
+  { label: "All India", center: [21.15, 79.09], zoom: 5 },
+  { label: "Mumbai / Pune", center: [18.85, 73.3], zoom: 8 },
+  { label: "Bengaluru", center: [12.97, 77.59], zoom: 10 },
+  { label: "Delhi NCR", center: [28.58, 77.2], zoom: 10 },
+  { label: "Hyderabad", center: [17.39, 78.48], zoom: 11 },
+  { label: "Chennai", center: [13.06, 80.25], zoom: 11 },
 ];
 
-const INDIA_PATH =
-  INDIA_OUTLINE_LATLNG.map(([lat, lng], i) => {
-    const [x, y] = project(lat, lng);
-    return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(" ") + " Z";
-
 export function IndiaGeoMap({
-  cities,
-  visits,
+  borrowers = [],
+  visits = [],
+  onOpenCase,
 }: {
-  cities?: GeoCityPoint[];
+  borrowers?: GeoBorrowerPin[];
   visits?: GeoVisitPin[];
+  onOpenCase?: (caseId: string) => void;
 }) {
-  const [hovered, setHovered] = useState<string>("");
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerRef = useRef<L.LayerGroup | null>(null);
+  const [filter, setFilter] = useState<FilterMode>("all");
+
+  // Initialize Leaflet + OpenStreetMap once
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = L.map(containerRef.current, {
+      center: [21.15, 79.09],
+      zoom: 5,
+      zoomControl: true,
+    });
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 18,
+    }).addTo(map);
+
+    const group = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    layerRef.current = group;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      layerRef.current = null;
+    };
+  }, []);
+
+  // Re-plot markers whenever data or filter changes
+  useEffect(() => {
+    const group = layerRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    if (filter !== "gps_visits") {
+      const filteredBorrowers = borrowers.filter((b) => {
+        if (filter === "high_default") return b.risk_tier === "high" || b.is_default;
+        if (filter === "paid") return b.status === "paid";
+        return true;
+      });
+
+      filteredBorrowers.forEach((b) => {
+        const fillColor =
+          b.status === "paid"
+            ? "#10b981"
+            : b.is_default || b.risk_tier === "high"
+              ? "#f43f5e"
+              : b.risk_tier === "medium"
+                ? "#f59e0b"
+                : "#38bdf8";
+
+        const marker = L.circleMarker([b.latitude, b.longitude], {
+          radius: b.is_default ? 10 : 8,
+          color: "#0f172a",
+          weight: 2,
+          fillColor,
+          fillOpacity: 0.9,
+        });
+
+        const popupEl = document.createElement("div");
+        popupEl.style.fontFamily = "Inter, sans-serif";
+        popupEl.style.minWidth = "210px";
+        popupEl.innerHTML = `
+          <div style="font-weight:800;font-size:13px;color:#0f172a">${b.borrower_name}</div>
+          <div style="font-size:11px;color:#475569;margin-bottom:6px">${b.loan_account_number} · ${b.city}, ${b.state} (${b.pin_code})</div>
+          <div style="font-size:12px;line-height:1.5">
+            <div><strong>Overdue:</strong> ₹${b.overdue_amount.toLocaleString("en-IN")} (EMI ₹${b.emi_amount.toLocaleString("en-IN")})</div>
+            <div><strong>DPD:</strong> ${b.dpd_days}d · <strong>Missed EMIs:</strong> ${b.missed_emis} ${b.is_default ? "<span style='color:#be123c;font-weight:800'>[DEFAULT]</span>" : ""}</div>
+            <div><strong>Risk:</strong> ${b.risk_score}/100 · <strong>Mood:</strong> ${b.sentiment_label}</div>
+            <div><strong>Channel:</strong> ${b.recommended_channel} · <strong>Status:</strong> ${b.status}</div>
+          </div>
+        `;
+
+        if (onOpenCase) {
+          const btn = document.createElement("button");
+          btn.textContent = "Open Borrower Case →";
+          btn.style.cssText =
+            "margin-top:8px;width:100%;padding:6px 10px;border:2px solid #0f172a;border-radius:8px;background:#bef264;color:#0f172a;font-weight:800;font-size:11px;cursor:pointer;";
+          btn.onclick = () => onOpenCase(b.case_id);
+          popupEl.appendChild(btn);
+        }
+
+        marker.bindPopup(popupEl);
+        marker.addTo(group);
+      });
+    }
+
+    if (filter === "all" || filter === "gps_visits") {
+      visits.forEach((v) => {
+        if (v.latitude == null || v.longitude == null) return;
+        const pin = L.circleMarker([v.latitude, v.longitude], {
+          radius: 6,
+          color: "#0f172a",
+          weight: 2,
+          fillColor: "#fde047",
+          fillOpacity: 1,
+        });
+        pin.bindPopup(
+          `<div style="font-family:Inter,sans-serif;font-size:12px;max-width:220px">` +
+            `<div style="font-weight:800">GPS Field Visit · ${v.actor_name}</div>` +
+            `<div style="color:#475569;font-size:11px">${v.location_label || "Verified GPS"} · ${new Date(v.created_at).toLocaleString()}</div>` +
+            `<div style="margin-top:4px">${v.note_text || ""}</div>` +
+            `<div style="margin-top:4px;font-size:10px;color:#b91c1c;font-weight:700">${v.latitude}, ${v.longitude}</div>` +
+            `</div>`
+        );
+        pin.addTo(group);
+      });
+    }
+  }, [borrowers, visits, filter, onOpenCase]);
 
   return (
-    <div className="nb-card p-4 bg-[#fffdf7]">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <div className="nb-card p-4 bg-[#fffdf7] space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-black uppercase tracking-wide text-slate-950 flex items-center gap-1.5">
             <Navigation className="w-4 h-4 text-rose-600" />
-            Live India Geo-Map (City Mood &amp; GPS Field Pins)
+            Live OpenStreetMap — Loan Accounts &amp; Field GPS Pins ({borrowers.length})
           </h3>
           <p className="text-[11px] font-medium text-slate-600">
-            Zero-dependency offline-ready vector projection of city repayment moods &amp; GPS-verified check-ins.
+            Interactive OpenStreetMap via Leaflet: pan, zoom, and click any borrower or GPS check-in marker.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 text-[10px] font-bold">
-          <span className="nb-pill bg-emerald-300 px-2 py-0.5">Positive Mood</span>
-          <span className="nb-pill bg-slate-200 px-2 py-0.5">Neutral</span>
-          <span className="nb-pill bg-rose-300 px-2 py-0.5">Negative Mood</span>
-          <span className="nb-pill bg-amber-300 px-2 py-0.5">GPS Visit Pin</span>
+
+        <div className="flex flex-wrap gap-1.5 text-[11px]">
+          {(
+            [
+              ["all", "All Loans"],
+              ["high_default", "High Risk / Default"],
+              ["gps_visits", "GPS Field Visits"],
+              ["paid", "Paid"],
+            ] as [FilterMode, string][]
+          ).map(([k, lbl]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setFilter(k)}
+              className={`px-2.5 py-1 nb-btn cursor-pointer ${
+                filter === k ? "bg-lime-300 text-slate-950" : "bg-white text-slate-700"
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-center">
-        <div className="md:col-span-3 flex justify-center bg-[#f6f4ee] border-2 border-slate-950 rounded-xl p-2">
-          <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[360px] h-auto">
-            {/* Subtle grid lines */}
-            {[100, 200, 300, 400].map((y) => (
-              <line key={`h-${y}`} x1={0} y1={y} x2={W} y2={y} stroke="#cbd5e1" strokeDasharray="3 3" />
-            ))}
-            {[100, 200, 300].map((x) => (
-              <line key={`v-${x}`} x1={x} y1={0} x2={x} y2={H} stroke="#cbd5e1" strokeDasharray="3 3" />
-            ))}
+      {/* Quick City Zoom Bar */}
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span className="font-bold text-slate-600 inline-flex items-center gap-1 mr-1">
+          <Layers className="w-3.5 h-3.5" /> Zoom:
+        </span>
+        {QUICK_VIEWS.map((qv) => (
+          <button
+            key={qv.label}
+            type="button"
+            onClick={() => mapRef.current?.setView(qv.center, qv.zoom, { animate: true })}
+            className="px-2 py-0.5 rounded-md border border-slate-950 bg-white hover:bg-amber-100 font-bold cursor-pointer"
+          >
+            {qv.label}
+          </button>
+        ))}
+      </div>
 
-            {/* India outline */}
-            <path d={INDIA_PATH} fill="#fffef7" stroke="#0f172a" strokeWidth={2.5} strokeLinejoin="round" />
+      {/* Real Leaflet Map Container */}
+      <div
+        ref={containerRef}
+        className="w-full h-[380px] rounded-xl border-2 border-slate-950 overflow-hidden z-0"
+      />
 
-            {/* City sentiment bubbles */}
-            {(cities || []).map((c) => {
-              const coords = CITY_COORDS[c.city];
-              if (!coords) return null;
-              const [cx, cy] = project(coords[0], coords[1]);
-              const fill =
-                c.mood === "positive" ? "#6ee7b7" : c.mood === "negative" ? "#fda4af" : "#cbd5e1";
-              return (
-                <g
-                  key={`${c.city}-${c.state}`}
-                  onMouseEnter={() =>
-                    setHovered(`${c.city}, ${c.state} · Mood: ${c.mood.toUpperCase()} (${c.avg_score}) · ${c.case_count} cases`)
-                  }
-                  className="cursor-pointer"
-                >
-                  <circle cx={cx} cy={cy} r={10 + Math.min(8, c.case_count * 2)} fill={fill} stroke="#0f172a" strokeWidth={2} />
-                  <text x={cx + 12} y={cy + 3} fontSize="10" fontWeight="800" fill="#0f172a">
-                    {c.city}
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* Live GPS field visit pins */}
-            {(visits || []).map((v) => {
-              if (v.latitude == null || v.longitude == null) return null;
-              const [vx, vy] = project(v.latitude, v.longitude);
-              return (
-                <g
-                  key={v.id}
-                  onMouseEnter={() =>
-                    setHovered(`GPS Check-in: ${v.actor_name} @ ${v.location_label || "Field"} (${v.latitude}, ${v.longitude})`)
-                  }
-                  className="cursor-pointer"
-                >
-                  <circle cx={vx} cy={vy} r={5.5} fill="#fde047" stroke="#0f172a" strokeWidth={2} />
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-
-        <div className="md:col-span-2 space-y-2.5 text-xs">
-          <div className="nb-card-sm p-3 bg-amber-100 font-bold text-slate-950 min-h-[56px] flex items-center gap-2">
-            <MapPin className="w-4 h-4 shrink-0 text-rose-600" />
-            <span>{hovered || "Hover over any city bubble or GPS pin on the map to inspect details."}</span>
-          </div>
-          <div className="text-[11px] font-medium text-slate-600 space-y-1">
-            <p>• <strong>City Bubbles:</strong> Size reflects case volume; color shows borrower repayment mood.</p>
-            <p>• <strong>Yellow Pins:</strong> Real latitude/longitude stamps captured from field agent check-ins.</p>
-          </div>
-        </div>
+      {/* Legend */}
+      <div className="flex flex-wrap gap-3 text-[11px] font-bold text-slate-800">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-full bg-rose-500 border border-slate-950 inline-block" /> High Risk / Default
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-full bg-amber-500 border border-slate-950 inline-block" /> Medium Risk
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-full bg-sky-400 border border-slate-950 inline-block" /> Low Risk (Self-Cure)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-full bg-emerald-500 border border-slate-950 inline-block" /> Paid
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-full bg-yellow-300 border border-slate-950 inline-block" /> Agent GPS Visit Check-in
+        </span>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
-import { IndiaGeoMap } from "./IndiaGeoMap";
+import { IndiaGeoMap, type GeoBorrowerPin } from "./IndiaGeoMap";
 import type { AuthUser } from "../types";
 
 interface OverviewData {
@@ -122,15 +122,19 @@ interface AuditEntry {
   created_at: string;
 }
 
-export function OverviewAndFieldPanel({ user }: { user: AuthUser }) {
+export function OverviewAndFieldPanel({ user, onOpenCase }: { user: AuthUser; onOpenCase?: (id: string) => void }) {
   const [data, setData] = useState<OverviewData | null>(null);
+  const [mapBorrowers, setMapBorrowers] = useState<GeoBorrowerPin[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = () => {
     setLoading(true);
-    apiFetch<OverviewData>("/api/dashboard/overview")
-      .then(setData)
-      .finally(() => setLoading(false));
+    Promise.all([
+      apiFetch<OverviewData>("/api/dashboard/overview").then(setData),
+      apiFetch<{ borrowers: GeoBorrowerPin[] }>("/api/dashboard/map-pins")
+        .then((r) => setMapBorrowers(r.borrowers))
+        .catch(() => {}),
+    ]).finally(() => setLoading(false));
   };
 
   useEffect(() => {
@@ -212,7 +216,7 @@ export function OverviewAndFieldPanel({ user }: { user: AuthUser }) {
         </div>
       </div>
 
-      <IndiaGeoMap visits={data.live_field_activity} />
+      <IndiaGeoMap borrowers={mapBorrowers} visits={data.live_field_activity} onOpenCase={onOpenCase} />
     </div>
   );
 }
@@ -274,9 +278,13 @@ export function LeaderboardPanel() {
 
 export function SentimentPanel({ onOpenCase }: { onOpenCase: (id: string) => void }) {
   const [data, setData] = useState<SentimentData | null>(null);
+  const [mapBorrowers, setMapBorrowers] = useState<GeoBorrowerPin[]>([]);
 
   useEffect(() => {
     apiFetch<SentimentData>("/api/dashboard/sentiment").then(setData).catch(() => {});
+    apiFetch<{ borrowers: GeoBorrowerPin[] }>("/api/dashboard/map-pins")
+      .then((r) => setMapBorrowers(r.borrowers))
+      .catch(() => {});
   }, []);
 
   if (!data) return <div className="text-sm font-bold text-slate-700 p-4">Loading city &amp; state sentiment...</div>;
@@ -290,7 +298,7 @@ export function SentimentPanel({ onOpenCase }: { onOpenCase: (id: string) => voi
 
   return (
     <div className="space-y-5">
-      <IndiaGeoMap cities={data.cities} />
+      <IndiaGeoMap borrowers={mapBorrowers} onOpenCase={onOpenCase} />
 
       <div className="nb-card p-5">
         <h3 className="text-sm font-black uppercase tracking-wide text-slate-950 flex items-center gap-1.5 mb-1">

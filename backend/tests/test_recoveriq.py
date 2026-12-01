@@ -255,3 +255,9 @@ def test_langgraph_council_offers_dossier_and_policy_lab(client: TestClient):
     assert lab.status_code == 200
     assert lab.json()["included_in_verified_ledger"] is False
     assert len(lab.json()["strategies"]) == 3
+
+    # Map pins endpoint (real borrower + GPS coordinates, RBAC scoped)
+    pins = client.get("/api/dashboard/map-pins", headers=l1_hdr)
+    assert pins.status_code == 200
+    assert len(pins.json()["borrowers"]) >= 15
+    assert all("latitude" in b and "longitude" in b for b in pins.json()["borrowers"])
