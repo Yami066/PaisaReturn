@@ -14,9 +14,10 @@ class Settings(BaseSettings):
     GATEWAY_WEBHOOK_SECRET: str = "recoveriq-local-webhook-secret"
 
     GROQ_API_KEY: str = ""
+    GROQ_CHAT_MODEL: str = "openai/gpt-oss-120b"
     GROQ_WHISPER_MODEL: str = "whisper-large-v3-turbo"
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3-flash-preview"
 
     RAZORPAY_KEY_ID: str = ""
     RAZORPAY_KEY_SECRET: str = ""

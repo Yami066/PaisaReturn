@@ -43,7 +43,8 @@ def analyze_borrower_statement(text: str, language: str = "en-IN") -> dict:
             "source": "rule_based",
         }
 
-    if settings.GEMINI_API_KEY:
+    gemini_key = settings.GEMINI_API_KEY.split(",")[0].strip() if settings.GEMINI_API_KEY else ""
+    if gemini_key:
         try:
             prompt = (
                 "Analyze this NBFC borrower statement from a collections interaction. "
@@ -55,7 +56,7 @@ def analyze_borrower_statement(text: str, language: str = "en-IN") -> dict:
             )
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
+                f"{settings.GEMINI_MODEL}:generateContent?key={gemini_key}"
             )
             resp = httpx.post(
                 url,

@@ -40,14 +40,16 @@ class CouncilState(TypedDict):
 
 
 def _call_groq_chat(system_prompt: str, user_prompt: str) -> tuple[str | None, str]:
-    if not settings.GROQ_API_KEY:
+    api_key = settings.GROQ_API_KEY.split(",")[0].strip() if settings.GROQ_API_KEY else ""
+    if not api_key:
         return None, "deterministic_fallback"
+    model = settings.GROQ_CHAT_MODEL or "openai/gpt-oss-120b"
     try:
         resp = httpx.post(
             "https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+            headers={"Authorization": f"Bearer {api_key}"},
             json={
-                "model": "llama-3.3-70b-versatile",
+                "model": model,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
@@ -55,23 +57,25 @@ def _call_groq_chat(system_prompt: str, user_prompt: str) -> tuple[str | None, s
                 "temperature": 0.2,
                 "max_tokens": 220,
             },
-            timeout=8.0,
+            timeout=10.0,
         )
         if resp.status_code == 200:
             text = resp.json()["choices"][0]["message"]["content"].strip()
-            return text, "groq:llama-3.3-70b-versatile"
+            if text:
+                return text, f"groq:{model}"
     except Exception:
         pass
     return None, "deterministic_fallback"
 
 
 def _call_gemini_chat(prompt: str) -> tuple[str | None, str]:
-    if not settings.GEMINI_API_KEY:
+    api_key = settings.GEMINI_API_KEY.split(",")[0].strip() if settings.GEMINI_API_KEY else ""
+    if not api_key:
         return None, "deterministic_fallback"
     try:
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
+            f"{settings.GEMINI_MODEL}:generateContent?key={api_key}"
         )
         resp = httpx.post(
             url,
