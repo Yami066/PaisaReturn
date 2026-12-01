@@ -69,7 +69,7 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
-  const [nudgeChannel, setNudgeChannel] = useState<"whatsapp" | "sms" | "email">("whatsapp");
+  const [nudgeChannel, setNudgeChannel] = useState<"whatsapp" | "sms" | "email" | "discord">("whatsapp");
   const [payMode, setPayMode] = useState<"payment_link" | "field_upi" | "field_cash">("payment_link");
   const [payAmount, setPayAmount] = useState("");
   const [lastCheckoutUrl, setLastCheckoutUrl] = useState("");
@@ -616,12 +616,13 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                 </div>
                 <select
                   value={nudgeChannel}
-                  onChange={(e) => setNudgeChannel(e.target.value as "whatsapp" | "sms" | "email")}
+                  onChange={(e) => setNudgeChannel(e.target.value as "whatsapp" | "sms" | "email" | "discord")}
                   className="w-full text-xs nb-input px-2.5 py-1.5 font-bold"
                 >
                   <option value="whatsapp">WhatsApp + Payment Link</option>
                   <option value="sms">SMS + Payment Link</option>
-                  <option value="email">Email + Payment Link</option>
+                  <option value="email">Email (Gmail SMTP) + Link</option>
+                  <option value="discord">Discord Webhook Alert</option>
                 </select>
                 <div className="flex gap-2">
                   <button

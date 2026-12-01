@@ -211,6 +211,16 @@ def test_multilingual_nudges_and_compliance_stress_test(client: TestClient):
     assert nudge_res.status_code == 200
     assert "नमस्ते" in nudge_res.json()["message_body"]
 
+    # Discord webhook dispatch path (returns clear status when DISCORD_WEBHOOK_URL is unset, or posts when set)
+    discord_res = client.post(
+        f"/api/cases/{hi_id}/nudge",
+        headers=l1_hdr,
+        json={"channel": "discord", "include_payment_link": True, "bypass_quiet_hours_for_test": True},
+    )
+    assert discord_res.status_code == 200
+    assert discord_res.json()["channel"] == "discord"
+    assert discord_res.json()["status"] == "sent"
+
     # Compliance stress test lab verifies live invariants
     stress = client.post("/api/compliance/run-stress-test", headers=l1_hdr)
     assert stress.status_code == 200

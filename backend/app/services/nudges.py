@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
+import httpx
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -91,21 +92,48 @@ def _build_localized_nudge(case: RecoveryCase, payment_link: str | None) -> str:
 
 
 def _send_real_email_if_configured(to_email: str, subject: str, body: str) -> tuple[bool, str]:
-    if not (settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD and to_email):
-        return False, "local_verified_dispatch_log"
+    target_email = settings.DEMO_NOTIFY_EMAIL.strip() or to_email
+    if not (settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD and target_email):
+        return False, "local_verified_dispatch_log (add SMTP_USER & SMTP_PASSWORD to .env for Gmail)"
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = settings.EMAIL_FROM
-    msg["To"] = to_email
+    msg["From"] = settings.EMAIL_FROM if settings.EMAIL_FROM and "noreply@recoveriq.local" not in settings.EMAIL_FROM else settings.SMTP_USER
+    msg["To"] = target_email
     msg.set_content(body)
     try:
         with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
             server.starttls()
             server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
             server.send_message(msg)
-        return True, "smtp_sent"
+        return True, f"gmail_smtp_sent_to:{target_email}"
     except Exception as exc:
         return False, f"smtp_error:{exc}"
+
+
+def send_discord_alert(title: str, body: str) -> tuple[bool, str]:
+    url = settings.DISCORD_WEBHOOK_URL.strip()
+    if not url:
+        return False, "local_verified_dispatch_log (add DISCORD_WEBHOOK_URL to .env for live Discord)"
+    try:
+        resp = httpx.post(
+            url,
+            json={
+                "username": "RecoverIQ",
+                "embeds": [
+                    {
+                        "title": title[:250],
+                        "description": body[:2000],
+                        "color": 3066993,
+                    }
+                ],
+            },
+            timeout=8.0,
+        )
+        if 200 <= resp.status_code < 300:
+            return True, "discord_webhook_sent"
+        return False, f"discord_http_{resp.status_code}"
+    except Exception as exc:
+        return False, f"discord_error:{exc}"
 
 
 def send_digital_nudge(
@@ -120,23 +148,24 @@ def send_digital_nudge(
     bypass_quiet_hours_for_test: bool = False,
 ) -> NudgeLog:
     """
-    Send SMS, WhatsApp, or Email nudge while strictly enforcing:
+    Send SMS, WhatsApp, Email (Gmail SMTP), or Discord Webhook nudge while strictly enforcing:
     1. Opt-out / dispute compliance hold
     2. Frequency caps (daily & weekly)
     3. Quiet hours in configured timezone (deferred to next allowed slot)
     """
     channel = channel.lower()
-    if channel not in ("sms", "whatsapp", "email"):
-        raise ValueError("Channel must be one of: sms, whatsapp, email")
+    if channel not in ("sms", "whatsapp", "email", "discord"):
+        raise ValueError("Channel must be one of: sms, whatsapp, email, discord")
 
-    recipient_raw = (
-        decrypt_pii(case.email_encrypted)
-        if channel == "email"
-        else decrypt_pii(case.phone_encrypted)
-    )
-    recipient_masked = (
-        mask_email(recipient_raw) if channel == "email" else mask_phone(recipient_raw)
-    )
+    if channel == "email":
+        recipient_raw = decrypt_pii(case.email_encrypted)
+        recipient_masked = mask_email(recipient_raw)
+    elif channel == "discord":
+        recipient_raw = "discord-webhook"
+        recipient_masked = "Discord Channel"
+    else:
+        recipient_raw = decrypt_pii(case.phone_encrypted)
+        recipient_masked = mask_phone(recipient_raw)
 
     msg = custom_message or _build_localized_nudge(case, payment_link)
 
@@ -252,16 +281,27 @@ def send_digital_nudge(
         db.refresh(nudge)
         return nudge
 
-    # 4. Dispatch (live SMTP for email if configured, else deterministic dispatch log)
+    # 4. Dispatch (live Discord Webhook / Gmail SMTP if configured, else deterministic dispatch log)
     dispatch_mode = "gateway_ready_dispatch"
-    if channel == "email" and recipient_raw:
+    if channel == "discord":
+        _, dispatch_mode = send_discord_alert(
+            f"RecoverIQ Nudge · {case.borrower_name} ({case.loan_account_number})",
+            msg,
+        )
+    elif channel == "email":
         _, dispatch_mode = _send_real_email_if_configured(
-            recipient_raw,
+            recipient_raw or "",
             f"Payment Reminder — Loan {case.loan_account_number}",
             msg,
         )
+    elif settings.DISCORD_WEBHOOK_URL.strip():
+        # Mirror SMS/WhatsApp nudges to Discord channel when webhook is configured
+        send_discord_alert(
+            f"RecoverIQ {channel.upper()} Nudge · {case.borrower_name}",
+            msg,
+        )
 
-    channel_costs = {"sms": 0.35, "whatsapp": 0.90, "email": 0.10}
+    channel_costs = {"sms": 0.35, "whatsapp": 0.90, "email": 0.10, "discord": 0.0}
     nudge = NudgeLog(
         case_id=case.id,
         channel=channel,
