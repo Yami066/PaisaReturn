@@ -53,7 +53,6 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
   const [assignAgentId, setAssignAgentId] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Activity / Note / GPS state
   const [activityType, setActivityType] = useState<"visit" | "call" | "note">("visit");
   const [outcome, setOutcome] = useState("contacted");
   const [noteText, setNoteText] = useState("");
@@ -64,19 +63,16 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
   const [ptpAmount, setPtpAmount] = useState("");
   const [ptpDate, setPtpDate] = useState("");
 
-  // Voice recording / Web Speech STT
   const [recording, setRecording] = useState(false);
   const [listeningLive, setListeningLive] = useState(false);
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
-  // Nudge & Payment state
   const [nudgeChannel, setNudgeChannel] = useState<"whatsapp" | "sms" | "email">("whatsapp");
   const [payMode, setPayMode] = useState<"payment_link" | "field_upi" | "field_cash">("payment_link");
   const [payAmount, setPayAmount] = useState("");
   const [lastCheckoutUrl, setLastCheckoutUrl] = useState("");
 
-  // Dispute state
   const [disputeCategory, setDisputeCategory] = useState("billing_mismatch");
   const [disputeDesc, setDisputeDesc] = useState("");
 
@@ -339,7 +335,7 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
   if (loading && !detail) {
     return (
       <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl p-6 text-sm text-slate-600">Loading case record...</div>
+        <div className="nb-card p-6 text-sm font-bold text-slate-900">Loading case record...</div>
       </div>
     );
   }
@@ -348,33 +344,33 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
   const c = detail.case;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
-      <div className="bg-white w-full max-w-4xl max-h-[92vh] rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center sm:p-4">
+      <div className="bg-[#f6f4ee] border-2 border-slate-950 shadow-[8px_8px_0px_#0f172a] w-full max-w-4xl max-h-[92vh] rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-4 bg-slate-50">
+        <div className="px-5 py-4 border-b-2 border-slate-950 flex items-start justify-between gap-4 bg-[#fffdf7]">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-slate-900">{c.borrower_name}</h2>
-              <span className="text-xs font-mono bg-slate-200 px-2 py-0.5 rounded">
+              <h2 className="text-lg font-black text-slate-950">{c.borrower_name}</h2>
+              <span className="text-xs font-mono font-bold bg-slate-200 border border-slate-950 px-2 py-0.5 rounded">
                 {c.loan_account_number}
               </span>
               {c.is_default && (
-                <span className="text-[11px] font-bold bg-rose-100 text-rose-800 px-2 py-0.5 rounded-full">
+                <span className="text-[11px] bg-rose-400 text-slate-950 px-2.5 py-0.5 nb-pill">
                   DEFAULT ({c.missed_emis} missed EMIs)
                 </span>
               )}
-              <span className="text-[11px] font-semibold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] bg-sky-200 text-slate-950 px-2.5 py-0.5 nb-pill">
                 {c.status}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs font-medium text-slate-600 mt-1">
               {c.city}, {c.state} · PIN {c.pin_code} · {c.dpd_days} DPD ({c.dpd_bucket}) · Channel:{" "}
-              <strong className="text-slate-700">{c.recommended_channel}</strong>
+              <strong className="text-slate-950">{c.recommended_channel}</strong>
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 cursor-pointer"
+            className="p-1.5 nb-btn bg-white text-slate-950 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -383,9 +379,9 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
         {/* Body */}
         <div className="overflow-y-auto p-5 space-y-5 flex-1">
           {statusMsg && (
-            <div className="text-xs bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+            <div className="text-xs font-bold bg-lime-200 border-2 border-slate-950 text-slate-950 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
               <span>{statusMsg}</span>
-              <button onClick={() => setStatusMsg("")} className="text-emerald-700 font-semibold ml-2 cursor-pointer">
+              <button onClick={() => setStatusMsg("")} className="underline ml-2 cursor-pointer">
                 Dismiss
               </button>
             </div>
@@ -393,9 +389,9 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
 
           {/* Top metrics & PII + Explainable Risk */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="border border-slate-200 rounded-xl p-4 space-y-2">
+            <div className="nb-card p-4 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-700">
                   Contact &amp; Financials (PII Guarded)
                 </span>
                 {user.role !== "executive" && (
@@ -406,7 +402,7 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                       setRevealPii(next);
                       loadDetail(next);
                     }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs px-2.5 py-1 nb-btn bg-amber-200 text-slate-950 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     {revealPii ? "Mask PII" : "Reveal (Audit Logged)"}
@@ -414,18 +410,18 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-                <div><span className="text-slate-400">Phone:</span> <strong>{c.phone_display}</strong></div>
-                <div><span className="text-slate-400">Email:</span> <strong>{c.email_display}</strong></div>
-                <div><span className="text-slate-400">Overdue:</span> <strong className="text-rose-700">₹{c.overdue_amount.toLocaleString("en-IN")}</strong></div>
-                <div><span className="text-slate-400">Paid:</span> <strong className="text-emerald-700">₹{c.total_paid.toLocaleString("en-IN")}</strong></div>
-                <div className="col-span-2"><span className="text-slate-400">Address:</span> {c.address_display}</div>
+                <div><span className="text-slate-500 font-medium">Phone:</span> <strong>{c.phone_display}</strong></div>
+                <div><span className="text-slate-500 font-medium">Email:</span> <strong>{c.email_display}</strong></div>
+                <div><span className="text-slate-500 font-medium">Overdue:</span> <strong className="text-rose-700 font-black">₹{c.overdue_amount.toLocaleString("en-IN")}</strong></div>
+                <div><span className="text-slate-500 font-medium">Paid:</span> <strong className="text-emerald-700 font-black">₹{c.total_paid.toLocaleString("en-IN")}</strong></div>
+                <div className="col-span-2 font-medium"><span className="text-slate-500">Address:</span> {c.address_display}</div>
               </div>
               {(user.role === "l1_manager" || user.role === "l2_manager") && (
-                <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
+                <div className="pt-2 border-t-2 border-slate-950 flex items-center gap-2">
                   <select
                     value={assignAgentId}
                     onChange={(e) => setAssignAgentId(e.target.value)}
-                    className="flex-1 text-xs border border-slate-300 rounded-lg px-2 py-1.5"
+                    className="flex-1 text-xs nb-input px-2 py-1.5 font-bold"
                   >
                     <option value="">Unassigned</option>
                     {agents.map((ag) => (
@@ -436,7 +432,7 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                   </select>
                   <button
                     onClick={handleReassign}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-900 text-white cursor-pointer"
+                    className="text-xs px-3 py-1.5 nb-btn bg-amber-300 text-slate-950 cursor-pointer"
                   >
                     Reassign
                   </button>
@@ -444,32 +440,32 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
               )}
             </div>
 
-            <div className="border border-slate-200 rounded-xl p-4">
+            <div className="nb-card p-4">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-700">
                   Explainable Risk Score
                 </span>
                 <span
-                  className={`text-sm font-bold px-2.5 py-0.5 rounded-full ${
+                  className={`text-xs px-2.5 py-0.5 nb-pill ${
                     c.risk_tier === "high"
-                      ? "bg-rose-100 text-rose-800"
+                      ? "bg-rose-300 text-slate-950"
                       : c.risk_tier === "medium"
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-emerald-100 text-emerald-800"
+                        ? "bg-amber-300 text-slate-950"
+                        : "bg-emerald-300 text-slate-950"
                   }`}
                 >
                   {c.risk_score}/100 ({c.risk_tier.toUpperCase()})
                 </span>
               </div>
-              <ul className="space-y-1 text-xs text-slate-600">
+              <ul className="space-y-1 text-xs text-slate-700 font-medium">
                 {c.risk_reasons.map((r, i) => (
                   <li key={i} className="flex items-start gap-1.5">
-                    <span className="text-slate-400">•</span>
+                    <span className="font-black text-slate-950">•</span>
                     <span>{r}</span>
                   </li>
                 ))}
               </ul>
-              <p className="text-[11px] text-slate-400 mt-2">
+              <p className="text-[11px] font-bold text-slate-500 mt-2">
                 Allocation: {c.allocation_reason || "Digital self-cure track"}
               </p>
             </div>
@@ -477,30 +473,28 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
 
           {/* Field Visit GPS Check-in & Multilingual Borrower Note Capture */}
           {user.role !== "executive" && (
-            <form onSubmit={handleSaveActivity} className="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/70">
+            <form onSubmit={handleSaveActivity} className="nb-card p-4 space-y-3 bg-[#fffdf7]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <h3 className="text-sm font-black uppercase tracking-wide text-slate-950 flex items-center gap-1.5">
                   {offlineMode && <WifiOff className="w-4 h-4 text-amber-600" />}
                   Log Visit / Call &amp; Capture Borrower Statement
                 </h3>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={captureGps}
-                    disabled={gpsBusy}
-                    className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 cursor-pointer"
-                  >
-                    <MapPin className="w-3.5 h-3.5 text-rose-600" />
-                    {gps ? `${gps.lat}, ${gps.lng} (±${gps.acc}m)` : gpsBusy ? "Locating..." : "Stamp GPS Check-in"}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={captureGps}
+                  disabled={gpsBusy}
+                  className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 nb-btn bg-rose-200 text-slate-950 cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  {gps ? `${gps.lat}, ${gps.lng} (±${gps.acc}m)` : gpsBusy ? "Locating..." : "Stamp GPS Check-in"}
+                </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <select
                   value={activityType}
                   onChange={(e) => setActivityType(e.target.value as "visit" | "call" | "note")}
-                  className="text-xs border border-slate-300 bg-white rounded-lg px-2.5 py-2"
+                  className="text-xs nb-input px-2.5 py-2 font-bold"
                 >
                   <option value="visit">Field Visit</option>
                   <option value="call">Phone Call</option>
@@ -509,7 +503,7 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                 <select
                   value={outcome}
                   onChange={(e) => setOutcome(e.target.value)}
-                  className="text-xs border border-slate-300 bg-white rounded-lg px-2.5 py-2"
+                  className="text-xs nb-input px-2.5 py-2 font-bold"
                 >
                   <option value="contacted">Contacted</option>
                   <option value="promise_to_pay">Promise to Pay (PTP)</option>
@@ -520,7 +514,7 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                 <select
                   value={noteLang}
                   onChange={(e) => setNoteLang(e.target.value)}
-                  className="text-xs border border-slate-300 bg-white rounded-lg px-2.5 py-2 col-span-2 sm:col-span-1"
+                  className="text-xs nb-input px-2.5 py-2 font-bold col-span-2 sm:col-span-1"
                 >
                   {LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
@@ -532,15 +526,15 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
 
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                  <label className="text-xs font-medium text-slate-600">
+                  <label className="text-xs font-bold text-slate-700">
                     Borrower&rsquo;s own words (reason, promised date, circumstances)
                   </label>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={startLiveDictation}
-                      className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg border cursor-pointer ${
-                        listeningLive ? "bg-rose-600 text-white border-rose-600" : "bg-white text-slate-700 border-slate-300"
+                      className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 nb-btn cursor-pointer ${
+                        listeningLive ? "bg-rose-400 text-slate-950" : "bg-sky-200 text-slate-950"
                       }`}
                     >
                       <Mic className="w-3.5 h-3.5" />
@@ -549,8 +543,8 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                     <button
                       type="button"
                       onClick={toggleAudioRecord}
-                      className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg border cursor-pointer ${
-                        recording ? "bg-rose-600 text-white border-rose-600" : "bg-white text-slate-700 border-slate-300"
+                      className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 nb-btn cursor-pointer ${
+                        recording ? "bg-rose-400 text-slate-950" : "bg-violet-200 text-slate-950"
                       }`}
                     >
                       {recording ? <Square className="w-3 h-3" /> : <Mic className="w-3.5 h-3.5" />}
@@ -567,33 +561,33 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                     if (captureMode !== "voice_stt") setCaptureMode("typed");
                   }}
                   placeholder="Type or speak in Hindi / Marathi / Tamil / Telugu / Kannada / Bengali / Gujarati / English..."
-                  className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-sm focus:outline-none focus:border-indigo-500"
+                  className="w-full nb-input p-2.5 text-sm font-medium"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Optional PTP Amount (₹)</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Optional PTP Amount (₹)</label>
                   <input
                     type="number"
                     value={ptpAmount}
                     onChange={(e) => setPtpAmount(e.target.value)}
                     placeholder="e.g. 8500"
-                    className="w-full text-xs border border-slate-300 bg-white rounded-lg px-2.5 py-2"
+                    className="w-full text-xs nb-input px-2.5 py-2 font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Optional Promised Date</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Optional Promised Date</label>
                   <input
                     type="date"
                     value={ptpDate}
                     onChange={(e) => setPtpDate(e.target.value)}
-                    className="w-full text-xs border border-slate-300 bg-white rounded-lg px-2.5 py-2"
+                    className="w-full text-xs nb-input px-2.5 py-2 font-bold"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                  className="w-full py-2 px-4 nb-btn bg-lime-300 text-slate-950 text-xs cursor-pointer"
                 >
                   {offlineMode ? "Queue Offline" : "Save Timestamped Note & Log"}
                 </button>
@@ -601,28 +595,27 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
             </form>
           )}
 
-          {/* Nudges, Payments & Disputes row */}
+          {/* Nudges, Payments & Disputes */}
           {user.role !== "executive" && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Digital Nudges */}
-              <div className="border border-slate-200 rounded-xl p-3.5 space-y-2.5">
-                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                  <Send className="w-3.5 h-3.5 text-sky-600" /> Digital Nudges (Caps + Quiet Hrs)
+              <div className="nb-card p-3.5 space-y-2.5">
+                <div className="text-xs font-black uppercase text-slate-950 flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5 text-sky-600" /> Digital Nudges
                 </div>
                 <select
                   value={nudgeChannel}
                   onChange={(e) => setNudgeChannel(e.target.value as "whatsapp" | "sms" | "email")}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5"
+                  className="w-full text-xs nb-input px-2.5 py-1.5 font-bold"
                 >
                   <option value="whatsapp">WhatsApp + Payment Link</option>
                   <option value="sms">SMS + Payment Link</option>
                   <option value="email">Email + Payment Link</option>
                 </select>
-                <div className="flex gap-1.5">
+                <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => handleSendNudge(false)}
-                    className="flex-1 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer"
+                    className="flex-1 py-1.5 nb-btn bg-sky-300 text-slate-950 text-xs cursor-pointer"
                   >
                     Send Nudge
                   </button>
@@ -630,23 +623,22 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                     type="button"
                     onClick={() => handleSendNudge(true)}
                     title="Test dispatch outside quiet hours"
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                    className="px-2.5 py-1.5 nb-btn bg-white text-slate-950 text-[11px] cursor-pointer"
                   >
-                    Test Send
+                    Test
                   </button>
                 </div>
               </div>
 
-              {/* Payment Capture + Gateway Confirmation */}
-              <div className="border border-slate-200 rounded-xl p-3.5 space-y-2.5">
-                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                  <CreditCard className="w-3.5 h-3.5 text-emerald-600" /> Payment (Gateway Confirmed)
+              <div className="nb-card p-3.5 space-y-2.5">
+                <div className="text-xs font-black uppercase text-slate-950 flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-emerald-700" /> Gateway Payment
                 </div>
                 <div className="flex gap-1.5">
                   <select
                     value={payMode}
                     onChange={(e) => setPayMode(e.target.value as "payment_link" | "field_upi" | "field_cash")}
-                    className="flex-1 text-xs border border-slate-300 rounded-lg px-2 py-1.5"
+                    className="flex-1 text-xs nb-input px-2 py-1.5 font-bold"
                   >
                     <option value="payment_link">Payment Link</option>
                     <option value="field_upi">On-Spot UPI</option>
@@ -656,37 +648,36 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                     type="number"
                     value={payAmount}
                     onChange={(e) => setPayAmount(e.target.value)}
-                    className="w-24 text-xs border border-slate-300 rounded-lg px-2 py-1.5"
+                    className="w-24 text-xs nb-input px-2 py-1.5 font-bold"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={handleInitiatePayment}
-                  className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                  className="w-full py-1.5 nb-btn bg-emerald-300 text-slate-950 text-xs cursor-pointer"
                 >
-                  Create Link / Capture Intent
+                  Create Link / Capture
                 </button>
                 {lastCheckoutUrl && (
                   <a
                     href={lastCheckoutUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-black text-indigo-700 underline"
                   >
                     Open Gateway Checkout <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
               </div>
 
-              {/* Raise Dispute */}
-              <div className="border border-slate-200 rounded-xl p-3.5 space-y-2.5">
-                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+              <div className="nb-card p-3.5 space-y-2.5">
+                <div className="text-xs font-black uppercase text-slate-950 flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600" /> Route Dispute
                 </div>
                 <select
                   value={disputeCategory}
                   onChange={(e) => setDisputeCategory(e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5"
+                  className="w-full text-xs nb-input px-2 py-1.5 font-bold"
                 >
                   <option value="billing_mismatch">Billing Mismatch (L1)</option>
                   <option value="already_paid">Already Paid (L2)</option>
@@ -699,12 +690,12 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                     value={disputeDesc}
                     onChange={(e) => setDisputeDesc(e.target.value)}
                     placeholder="Reason..."
-                    className="flex-1 text-xs border border-slate-300 rounded-lg px-2 py-1.5"
+                    className="flex-1 text-xs nb-input px-2 py-1.5 font-medium"
                   />
                   <button
                     type="button"
                     onClick={handleRaiseDispute}
-                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
+                    className="px-3 py-1.5 nb-btn bg-amber-300 text-slate-950 text-xs cursor-pointer"
                   >
                     Route
                   </button>
@@ -713,29 +704,29 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
             </div>
           )}
 
-          {/* Payments & Receipts list */}
+          {/* Payments & Receipts */}
           {detail.payments.length > 0 && (
-            <div className="border border-slate-200 rounded-xl p-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+            <div className="nb-card p-4">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
                 Payments &amp; Digital Receipts
               </h4>
               <div className="space-y-2">
                 {detail.payments.map((p) => (
-                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 px-3 py-2 rounded-lg">
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#fffdf7] border-2 border-slate-950 px-3 py-2 rounded-xl">
                     <div>
                       <strong>₹{p.amount.toLocaleString("en-IN")}</strong> ({p.mode}) ·{" "}
-                      <span className={p.status === "gateway_confirmed" ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"}>
+                      <span className={p.status === "gateway_confirmed" ? "text-emerald-700 font-black" : "text-amber-700 font-black"}>
                         {p.status}
                       </span>
                     </div>
                     <div className="flex items-center gap-3">
                       {p.status === "pending_gateway" && (
-                        <a href={`/pay/${p.payment_token}`} target="_blank" rel="noreferrer" className="text-indigo-600 font-semibold underline">
+                        <a href={`/pay/${p.payment_token}`} target="_blank" rel="noreferrer" className="text-indigo-700 font-black underline">
                           Open Checkout
                         </a>
                       )}
                       {p.receipt_number && (
-                        <a href={`/receipts/${p.receipt_number}`} target="_blank" rel="noreferrer" className="text-emerald-700 font-semibold underline inline-flex items-center gap-1">
+                        <a href={`/receipts/${p.receipt_number}`} target="_blank" rel="noreferrer" className="text-emerald-700 font-black underline inline-flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" /> Receipt {p.receipt_number}
                         </a>
                       )}
@@ -746,45 +737,47 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
             </div>
           )}
 
-          {/* Full Case Activity Timeline */}
-          <div className="border border-slate-200 rounded-xl p-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
+          {/* Shared Activity Timeline */}
+          <div className="nb-card p-4">
+            <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-3 flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" /> Shared Audit &amp; Activity History ({detail.activities.length})
             </h4>
             <div className="space-y-2.5">
               {detail.activities.map((a) => (
-                <div key={a.id} className="text-xs border-l-2 border-slate-300 pl-3 py-1">
+                <div key={a.id} className="text-xs border-l-4 border-slate-950 pl-3 py-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-slate-800 uppercase">{a.activity_type}</span>
-                    <span className="text-slate-500">by {a.actor_name}</span>
+                    <span className="font-black text-slate-950 uppercase">{a.activity_type}</span>
+                    <span className="text-slate-600 font-medium">by {a.actor_name}</span>
                     {a.note_language && (
-                      <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">{a.note_language} · {a.capture_mode}</span>
+                      <span className="bg-slate-200 border border-slate-950 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                        {a.note_language} · {a.capture_mode}
+                      </span>
                     )}
                     {a.sentiment_label && (
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        className={`px-2 py-0.5 nb-pill text-[10px] ${
                           a.sentiment_label === "positive"
-                            ? "bg-emerald-100 text-emerald-800"
+                            ? "bg-emerald-300 text-slate-950"
                             : a.sentiment_label === "negative"
-                              ? "bg-rose-100 text-rose-800"
-                              : "bg-slate-100 text-slate-700"
+                              ? "bg-rose-300 text-slate-950"
+                              : "bg-slate-200 text-slate-950"
                         }`}
                       >
                         {a.sentiment_label} ({a.sentiment_score})
                       </span>
                     )}
                     {a.is_offline_captured && (
-                      <span className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[10px] font-semibold">
+                      <span className="bg-amber-300 nb-pill text-slate-950 px-2 py-0.5 text-[10px]">
                         Offline Synced
                       </span>
                     )}
-                    <span className="text-[11px] text-slate-400 ml-auto">
+                    <span className="text-[11px] font-medium text-slate-500 ml-auto">
                       {new Date(a.created_at).toLocaleString()}
                     </span>
                   </div>
-                  {a.note_text && <p className="text-slate-700 mt-1">{a.note_text}</p>}
+                  {a.note_text && <p className="text-slate-800 font-medium mt-1">{a.note_text}</p>}
                   {a.latitude != null && a.longitude != null && (
-                    <p className="text-[11px] text-rose-700 mt-0.5 flex items-center gap-1">
+                    <p className="text-[11px] font-bold text-rose-700 mt-0.5 flex items-center gap-1">
                       <MapPin className="w-3 h-3" />
                       GPS Check-in: {a.latitude}, {a.longitude} ({a.location_label || "Verified"})
                     </p>

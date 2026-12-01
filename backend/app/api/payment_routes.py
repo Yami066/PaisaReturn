@@ -17,22 +17,22 @@ router = APIRouter(tags=["Payments"])
 
 PAGE_CSS = """
   *{box-sizing:border-box}
-  body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f1f5f9;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}
-  .card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px 24px;width:100%;max-width:420px;box-shadow:0 4px 20px rgba(15,23,42,.06)}
-  .brand{font-weight:800;font-size:18px;color:#0f172a;display:flex;align-items:center;gap:8px}
-  .badge{font-size:11px;font-weight:600;background:#ecfdf5;color:#047857;padding:3px 8px;border-radius:999px}
-  .sub{color:#64748b;font-size:13px;margin:4px 0 20px}
-  .amt-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#64748b;font-weight:600}
-  .amt{font-size:38px;font-weight:800;letter-spacing:-.02em;margin:4px 0 18px}
-  .rows{border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:12px 0;margin-bottom:20px}
+  body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f6f4ee;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}
+  .card{background:#fff;border:2px solid #0f172a;border-radius:14px;padding:28px 24px;width:100%;max-width:420px;box-shadow:5px 5px 0px #0f172a}
+  .brand{font-weight:900;font-size:19px;color:#0f172a;display:flex;align-items:center;gap:8px;text-transform:uppercase}
+  .badge{font-size:11px;font-weight:800;background:#bef264;color:#0f172a;border:1.5px solid #0f172a;padding:3px 9px;border-radius:999px}
+  .sub{color:#475569;font-size:13px;font-weight:600;margin:4px 0 20px}
+  .amt-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#475569;font-weight:800}
+  .amt{font-size:38px;font-weight:900;letter-spacing:-.02em;margin:4px 0 18px}
+  .rows{border-top:2px solid #0f172a;border-bottom:2px solid #0f172a;padding:12px 0;margin-bottom:20px}
   .row{display:flex;justify-content:space-between;font-size:13px;padding:5px 0}
-  .row span:first-child{color:#64748b}
-  .btn{width:100%;padding:14px;border:0;border-radius:10px;background:#0f172a;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
-  .btn:hover{background:#1e293b}
+  .row span:first-child{color:#475569;font-weight:600}
+  .btn{width:100%;padding:14px;border:2px solid #0f172a;border-radius:10px;background:#fde047;color:#0f172a;font-size:15px;font-weight:800;cursor:pointer;box-shadow:3px 3px 0px #0f172a}
+  .btn:hover:not(:disabled){background:#facc15}
   .btn:disabled{opacity:.6;cursor:default}
-  .tick{width:54px;height:54px;border-radius:50%;background:#dcfce7;color:#15803d;font-size:28px;line-height:54px;text-align:center;margin:0 auto 12px;font-weight:700}
+  .tick{width:54px;height:54px;border-radius:50%;background:#86efac;color:#0f172a;border:2px solid #0f172a;font-size:28px;line-height:50px;text-align:center;margin:0 auto 12px;font-weight:900}
   .center{text-align:center}
-  .note{font-size:11px;color:#64748b;text-align:center;margin-top:14px;line-height:1.5}
+  .note{font-size:11px;color:#475569;font-weight:600;text-align:center;margin-top:14px;line-height:1.5}
 """
 
 
