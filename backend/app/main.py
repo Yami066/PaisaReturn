@@ -48,6 +48,7 @@ def health():
         "timezone": settings.RECOVERY_TIMEZONE,
         "stt_ready": bool(settings.GROQ_API_KEY),
         "nlp_llm_ready": bool(settings.GEMINI_API_KEY),
+        "langgraph_ready": True,
         "discord_ready": bool(settings.DISCORD_WEBHOOK_URL),
         "gmail_smtp_ready": bool(settings.SMTP_USER and settings.SMTP_PASSWORD),
     }

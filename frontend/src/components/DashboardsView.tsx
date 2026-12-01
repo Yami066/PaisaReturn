@@ -381,6 +381,20 @@ export function GovernanceAndLearningPanel({ user, onRefreshCases }: { user: Aut
     total: number;
     checks: { id: string; scenario: string; rule: string; pass: boolean; evidence: string }[];
   } | null>(null);
+  const [policyLab, setPolicyLab] = useState<{
+    case_count: number;
+    included_in_verified_ledger: boolean;
+    strategies: {
+      strategy: string;
+      description: string;
+      field_visits: number;
+      digital_nudges: number;
+      projected_gross_recovery_inr: number;
+      projected_ops_cost_inr: number;
+      projected_net_value_inr: number;
+      compliance_violations: number;
+    }[];
+  } | null>(null);
   const [msg, setMsg] = useState("");
 
   const loadAll = () => {
@@ -690,6 +704,50 @@ export function GovernanceAndLearningPanel({ user, onRefreshCases }: { user: Aut
           </div>
         </div>
       )}
+
+      <div className="nb-card p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-black uppercase tracking-wide text-slate-950">
+              Counterfactual Recovery Policy Lab (Vasooli AI Pattern)
+            </h3>
+            <p className="text-xs font-medium text-slate-600">
+              Compares 3 collection routing strategies across the active portfolio on net recovery, ops cost, and compliance (never alters verified ledger).
+            </p>
+          </div>
+          <button
+            onClick={async () => {
+              const res = await apiFetch<typeof policyLab>("/api/dashboard/policy-lab", { method: "POST" });
+              setPolicyLab(res);
+            }}
+            className="px-3.5 py-2 nb-btn bg-sky-300 text-slate-950 text-xs cursor-pointer"
+          >
+            Simulate 3 Policies ({policy ? "Active Book" : "Run"})
+          </button>
+        </div>
+        {policyLab && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+            {policyLab.strategies.map((st, idx) => (
+              <div
+                key={st.strategy}
+                className={`p-3.5 rounded-xl border-2 border-slate-950 text-xs space-y-1.5 ${
+                  idx === 2 ? "bg-lime-200" : "bg-[#fffdf7]"
+                }`}
+              >
+                <div className="font-black text-slate-950">{st.strategy}</div>
+                <p className="text-[11px] text-slate-700 font-medium">{st.description}</p>
+                <div className="pt-1.5 border-t border-slate-950/30 space-y-0.5 font-bold">
+                  <div className="flex justify-between"><span>Field / Digital:</span><span>{st.field_visits} / {st.digital_nudges}</span></div>
+                  <div className="flex justify-between"><span>Projected Gross:</span><span>₹{st.projected_gross_recovery_inr.toLocaleString("en-IN")}</span></div>
+                  <div className="flex justify-between"><span>Ops Cost:</span><span>₹{st.projected_ops_cost_inr.toLocaleString("en-IN")}</span></div>
+                  <div className="flex justify-between text-emerald-800 font-black"><span>Net Value:</span><span>₹{st.projected_net_value_inr.toLocaleString("en-IN")}</span></div>
+                  <div className="flex justify-between"><span>Violations:</span><span className={st.compliance_violations > 0 ? "text-rose-700 font-black" : "text-emerald-700"}>{st.compliance_violations}</span></div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="nb-card p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

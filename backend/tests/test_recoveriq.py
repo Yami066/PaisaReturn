@@ -225,3 +225,33 @@ def test_multilingual_nudges_and_compliance_stress_test(client: TestClient):
     stress = client.post("/api/compliance/run-stress-test", headers=l1_hdr)
     assert stress.status_code == 200
     assert stress.json()["score_pct"] == 100.0
+
+
+def test_langgraph_council_offers_dossier_and_policy_lab(client: TestClient):
+    l1_hdr = _login(client, "l1@recoveriq.in")
+    cases = client.get("/api/cases?search=LN-NBFC-1001", headers=l1_hdr).json()
+    case_id = cases[0]["id"]
+
+    # Bounded offers with hard floor
+    offers = client.get(f"/api/cases/{case_id}/offers", headers=l1_hdr)
+    assert offers.status_code == 200
+    assert offers.json()["settlement_floor_amount"] > 0
+    assert len(offers.json()["options"]) >= 3
+
+    # LangGraph 4-agent Recovery Council
+    council = client.post(f"/api/cases/{case_id}/ai-council", headers=l1_hdr)
+    assert council.status_code == 200
+    body = council.json()
+    assert len(body["messages"]) == 4
+    assert body["final_disposition"] in ("APPROVED", "OVERRIDDEN", "BLOCKED")
+
+    # Printable Audit Dossier
+    dossier = client.get(f"/api/cases/{case_id}/dossier", headers=l1_hdr)
+    assert dossier.status_code == 200
+    assert "RecoverIQ — Case Audit Dossier" in dossier.text
+
+    # Counterfactual Policy Lab
+    lab = client.post("/api/dashboard/policy-lab", headers=l1_hdr)
+    assert lab.status_code == 200
+    assert lab.json()["included_in_verified_ledger"] is False
+    assert len(lab.json()["strategies"]) == 3

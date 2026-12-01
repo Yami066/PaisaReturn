@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app.core.security import encrypt_pii, get_current_user, require_roles
@@ -30,8 +31,10 @@ from app.schemas import (
 )
 from app.services.allocation import auto_allocate_cases
 from app.services.audit import log_audit
+from app.services.langgraph_council import run_langgraph_council
 from app.services.nlp_stt import analyze_borrower_statement
 from app.services.nudges import send_digital_nudge
+from app.services.offer_engine import compute_bounded_offers
 from app.services.payments import initiate_payment
 from app.services.scoring import score_and_route_case
 from app.services.serializer import (
@@ -601,6 +604,92 @@ def create_dispute(
     return serialize_dispute(ticket)
 
 
+@router.get("/{case_id}/offers")
+def get_case_offers(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    case = db.query(RecoveryCase).filter(RecoveryCase.id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    _ensure_case_access(case, current_user)
+    return compute_bounded_offers(case)
+
+
+@router.post("/{case_id}/ai-council")
+def invoke_ai_council(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    case = db.query(RecoveryCase).filter(RecoveryCase.id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    _ensure_case_access(case, current_user)
+    return run_langgraph_council(db, case, actor=current_user)
+
+
+@router.get("/{case_id}/dossier", response_class=HTMLResponse)
+def case_audit_dossier(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Printable / exportable Case Audit & Recovery Dossier (adapted from DCA Management Platform)."""
+    case = db.query(RecoveryCase).filter(RecoveryCase.id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    _ensure_case_access(case, current_user)
+    view = serialize_case(case, current_user.role, reveal_pii=False)
+    acts = (
+        db.query(CaseActivity)
+        .filter(CaseActivity.case_id == case.id)
+        .order_by(CaseActivity.created_at.desc())
+        .all()
+    )
+    pays = (
+        db.query(PaymentRecord)
+        .filter(PaymentRecord.case_id == case.id)
+        .order_by(PaymentRecord.created_at.desc())
+        .all()
+    )
+    act_rows = "".join(
+        f"<tr><td>{a.created_at.strftime('%Y-%m-%d %H:%M') if a.created_at else ''}</td>"
+        f"<td><strong>{a.activity_type.upper()}</strong></td>"
+        f"<td>{a.note_language or '—'} ({a.capture_mode})</td>"
+        f"<td>{a.note_text or '—'}</td>"
+        f"<td>{f'{a.latitude}, {a.longitude}' if a.latitude and a.longitude else '—'}</td></tr>"
+        for a in acts
+    )
+    pay_rows = "".join(
+        f"<tr><td>{p.receipt_number or 'Pending'}</td><td>{p.mode}</td><td>₹{p.amount:,.2f}</td><td>{p.status}</td></tr>"
+        for p in pays
+    ) or "<tr><td colspan='4'>No payments recorded yet.</td></tr>"
+    reasons_html = "".join(f"<li>{r}</li>" for r in view["risk_reasons"])
+
+    return f"""<!doctype html><html><head><meta charset="utf-8"><title>RecoverIQ Dossier {view['loan_account_number']}</title>
+<style>
+  body{{font-family:Inter,Arial,sans-serif;background:#f6f4ee;color:#0f172a;padding:24px;max-width:920px;margin:auto}}
+  .box{{background:#fff;border:2px solid #0f172a;border-radius:12px;padding:20px;box-shadow:4px 4px 0 #0f172a;margin-bottom:18px}}
+  h1,h2{{margin:0 0 8px}} table{{width:100%;border-collapse:collapse;font-size:12px}}
+  th,td{{border:1px solid #0f172a;padding:8px;text-align:left}} th{{background:#fde047}}
+  .btn{{padding:10px 16px;border:2px solid #0f172a;background:#bef264;font-weight:800;border-radius:8px;cursor:pointer;box-shadow:3px 3px 0 #0f172a}}
+  @media print{{.btn{{display:none}} body{{background:#fff}}}}
+</style></head><body>
+<div class="box" style="display:flex;justify-content:space-between;align-items:center">
+  <div><h1>RecoverIQ — Case Audit Dossier</h1><div>Account: <strong>{view['loan_account_number']}</strong> · Borrower: <strong>{view['borrower_name']}</strong> ({view['city']}, {view['state']} {view['pin_code']})</div></div>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<div class="box"><h2>Risk &amp; Channel Summary</h2>
+  <p>Status: <strong>{view['status']}</strong> · Risk Score: <strong>{view['risk_score']}/100 ({view['risk_tier'].upper()})</strong> · Channel: <strong>{view['recommended_channel']}</strong> · Overdue: <strong>₹{view['overdue_amount']:,.2f}</strong> · Paid: <strong>₹{view['total_paid']:,.2f}</strong></p>
+  <ul>{reasons_html}</ul>
+</div>
+<div class="box"><h2>Gateway Payment Ledger</h2><table><thead><tr><th>Receipt</th><th>Mode</th><th>Amount</th><th>Status</th></tr></thead><tbody>{pay_rows}</tbody></table></div>
+<div class="box"><h2>Interaction, Voice Note &amp; GPS Trail</h2><table><thead><tr><th>Timestamp</th><th>Type</th><th>Language / Mode</th><th>Statement / Note</th><th>GPS</th></tr></thead><tbody>{act_rows}</tbody></table></div>
+</body></html>"""
+
+
 @router.post("/disputes/{dispute_id}/resolve")
 def resolve_dispute(
     dispute_id: str,
@@ -635,3 +724,89 @@ def resolve_dispute(
     db.commit()
     db.refresh(ticket)
     return serialize_dispute(ticket)
+
+
+@router.get("/{case_id}/offers")
+def get_case_offers(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    case = db.query(RecoveryCase).filter(RecoveryCase.id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    _ensure_case_access(case, current_user)
+    return compute_bounded_offers(case)
+
+
+@router.post("/{case_id}/ai-council")
+def invoke_ai_council(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    case = db.query(RecoveryCase).filter(RecoveryCase.id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    _ensure_case_access(case, current_user)
+    return run_langgraph_council(db, case, actor=current_user)
+
+
+@router.get("/{case_id}/dossier", response_class=HTMLResponse)
+def case_audit_dossier(
+    case_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Printable / exportable Case Audit & Recovery Dossier (adapted from DCA Management Platform)."""
+    case = db.query(RecoveryCase).filter(RecoveryCase.id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    _ensure_case_access(case, current_user)
+    view = serialize_case(case, current_user.role, reveal_pii=False)
+    acts = (
+        db.query(CaseActivity)
+        .filter(CaseActivity.case_id == case.id)
+        .order_by(CaseActivity.created_at.desc())
+        .all()
+    )
+    pays = (
+        db.query(PaymentRecord)
+        .filter(PaymentRecord.case_id == case.id)
+        .order_by(PaymentRecord.created_at.desc())
+        .all()
+    )
+    act_rows = "".join(
+        f"<tr><td>{a.created_at.strftime('%Y-%m-%d %H:%M') if a.created_at else ''}</td>"
+        f"<td><strong>{a.activity_type.upper()}</strong></td>"
+        f"<td>{a.note_language or '—'} ({a.capture_mode})</td>"
+        f"<td>{a.note_text or '—'}</td>"
+        f"<td>{f'{a.latitude}, {a.longitude}' if a.latitude and a.longitude else '—'}</td></tr>"
+        for a in acts
+    )
+    pay_rows = "".join(
+        f"<tr><td>{p.receipt_number or 'Pending'}</td><td>{p.mode}</td><td>₹{p.amount:,.2f}</td><td>{p.status}</td></tr>"
+        for p in pays
+    ) or "<tr><td colspan='4'>No payments recorded yet.</td></tr>"
+    reasons_html = "".join(f"<li>{r}</li>" for r in view["risk_reasons"])
+
+    return f"""<!doctype html><html><head><meta charset="utf-8"><title>RecoverIQ Dossier {view['loan_account_number']}</title>
+<style>
+  body{{font-family:Inter,Arial,sans-serif;background:#f6f4ee;color:#0f172a;padding:24px;max-width:920px;margin:auto}}
+  .box{{background:#fff;border:2px solid #0f172a;border-radius:12px;padding:20px;box-shadow:4px 4px 0 #0f172a;margin-bottom:18px}}
+  h1,h2{{margin:0 0 8px}} table{{width:100%;border-collapse:collapse;font-size:12px}}
+  th,td{{border:1px solid #0f172a;padding:8px;text-align:left}} th{{background:#fde047}}
+  .btn{{padding:10px 16px;border:2px solid #0f172a;background:#bef264;font-weight:800;border-radius:8px;cursor:pointer;box-shadow:3px 3px 0 #0f172a}}
+  @media print{{.btn{{display:none}} body{{background:#fff}}}}
+</style></head><body>
+<div class="box" style="display:flex;justify-content:space-between;align-items:center">
+  <div><h1>RecoverIQ — Case Audit Dossier</h1><div>Account: <strong>{view['loan_account_number']}</strong> · Borrower: <strong>{view['borrower_name']}</strong> ({view['city']}, {view['state']} {view['pin_code']})</div></div>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+</div>
+<div class="box"><h2>Risk &amp; Channel Summary</h2>
+  <p>Status: <strong>{view['status']}</strong> · Risk Score: <strong>{view['risk_score']}/100 ({view['risk_tier'].upper()})</strong> · Channel: <strong>{view['recommended_channel']}</strong> · Overdue: <strong>₹{view['overdue_amount']:,.2f}</strong> · Paid: <strong>₹{view['total_paid']:,.2f}</strong></p>
+  <ul>{reasons_html}</ul>
+</div>
+<div class="box"><h2>Gateway Payment Ledger</h2><table><thead><tr><th>Receipt</th><th>Mode</th><th>Amount</th><th>Status</th></tr></thead><tbody>{pay_rows}</tbody></table></div>
+<div class="box"><h2>Interaction, Voice Note &amp; GPS Trail</h2><table><thead><tr><th>Timestamp</th><th>Type</th><th>Language / Mode</th><th>Statement / Note</th><th>GPS</th></tr></thead><tbody>{act_rows}</tbody></table></div>
+</body></html>"""

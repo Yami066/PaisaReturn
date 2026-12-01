@@ -12,9 +12,11 @@ import {
   CheckCircle2,
   WifiOff,
   ExternalLink,
+  FileText,
 } from "lucide-react";
-import { apiFetch } from "../lib/api";
+import { apiFetch, getToken } from "../lib/api";
 import { enqueueOfflineEvent } from "../lib/offline";
+import { AiCouncilPanel } from "./AiCouncilPanel";
 import { CompliantCallConsole } from "./CompliantCallConsole";
 import type { AuthUser, CaseDetailPayload } from "../types";
 
@@ -369,12 +371,30 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
               <strong className="text-slate-950">{c.recommended_channel}</strong>
             </p>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 nb-btn bg-white text-slate-950 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const token = getToken();
+                const resp = await fetch(`/api/cases/${caseId}/dossier`, {
+                  headers: token ? { Authorization: `Bearer ${token}` } : {},
+                });
+                const html = await resp.text();
+                const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+                window.open(url, "_blank");
+              }}
+              className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 nb-btn bg-amber-200 text-slate-950 cursor-pointer"
+              title="Open printable Case Audit & Recovery Dossier"
+            >
+              <FileText className="w-3.5 h-3.5" /> Audit Dossier
+            </button>
+            <button
+              onClick={onClose}
+              className="p-1.5 nb-btn bg-white text-slate-950 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -594,6 +614,17 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                 </button>
               </div>
             </form>
+          )}
+
+          {/* Multi-Agent LangGraph Council + Bounded Offer Engine */}
+          {user.role !== "executive" && !offlineMode && (
+            <AiCouncilPanel
+              caseId={c.id}
+              onSelectOfferAmount={(amt) => {
+                setPayAmount(String(amt));
+                setStatusMsg(`Selected bounded plan amount ₹${amt.toLocaleString("en-IN")} in Gateway Payment.`);
+              }}
+            />
           )}
 
           {/* Compliant Voice Call Console (adapted from Recoup AI) */}

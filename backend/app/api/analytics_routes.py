@@ -29,6 +29,7 @@ from app.services.learning import (
 from app.services.nlp_stt import analyze_borrower_statement, transcribe_audio_multilingual
 from app.services.nudges import is_in_quiet_hours
 from app.services.payments import compute_webhook_signature, verify_webhook_signature
+from app.services.policy_lab import run_portfolio_policy_lab
 from app.services.scoring import score_and_route_case
 from app.services.serializer import (
     serialize_activity,
@@ -592,3 +593,11 @@ def run_compliance_stress_test(
     )
     db.commit()
     return {"score_pct": score_pct, "passed": passed, "total": len(checks), "checks": checks}
+
+
+@router.post("/dashboard/policy-lab")
+def run_policy_lab(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["l1_manager", "l2_manager", "executive"])),
+):
+    return run_portfolio_policy_lab(db)
