@@ -14,6 +14,7 @@ import {
   MapPin,
   Plus,
   Download,
+  Navigation,
 } from "lucide-react";
 import { apiFetch, getToken, setToken } from "./lib/api";
 import {
@@ -264,10 +265,19 @@ export function App() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {cases.map((c) => (
-                <button
+              {cases.map((c) => {
+                const navHref = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                  `${c.city}, ${c.state} ${c.pin_code}`
+                )}`;
+                return (
+                <div
                   key={c.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setSelectedCaseId(c.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") setSelectedCaseId(c.id);
+                  }}
                   className="text-left nb-card-interactive p-4 flex flex-col justify-between gap-3 cursor-pointer"
                 >
                   <div>
@@ -312,16 +322,29 @@ export function App() {
                     </p>
                   </div>
 
-                  <div className="pt-2.5 border-t-2 border-slate-950 flex items-center justify-between text-xs">
-                    <span className="text-slate-700 font-bold flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5" /> {c.city} ({c.pin_code})
-                    </span>
+                  <div className="pt-2.5 border-t-2 border-slate-950 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-700 font-bold flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5" /> {c.city} ({c.pin_code})
+                      </span>
+                      <a
+                        href={navHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-sky-200 border border-slate-950 text-[10px] font-black text-slate-950 hover:bg-sky-300"
+                        title="Navigate to borrower location"
+                      >
+                        <Navigation className="w-2.5 h-2.5" /> Go
+                      </a>
+                    </div>
                     <span className="font-black text-base text-slate-950">
                       ₹{c.overdue_amount.toLocaleString("en-IN")}
                     </span>
                   </div>
-                </button>
-              ))}
+                </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -348,6 +371,7 @@ export function App() {
       {selectedCaseId && (
         <CaseDetailModal
           caseId={selectedCaseId}
+          initialCase={cases.find((x) => x.id === selectedCaseId)}
           user={user}
           offlineMode={offlineMode}
           onClose={() => setSelectedCaseId(null)}

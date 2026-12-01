@@ -13,12 +13,15 @@ import {
   WifiOff,
   ExternalLink,
   FileText,
+  Navigation,
+  Copy,
+  Link2,
 } from "lucide-react";
 import { apiFetch, getToken } from "../lib/api";
 import { enqueueOfflineEvent } from "../lib/offline";
 import { AiCouncilPanel } from "./AiCouncilPanel";
 import { CompliantCallConsole } from "./CompliantCallConsole";
-import type { AuthUser, CaseDetailPayload } from "../types";
+import type { AuthUser, CaseDetailPayload, RecoveryCase } from "../types";
 
 const LANGUAGES = [
   { code: "en-IN", label: "English (India)" },
@@ -42,15 +45,28 @@ interface AgentOption {
 
 interface Props {
   caseId: string;
+  initialCase?: RecoveryCase;
   user: AuthUser;
   offlineMode: boolean;
   onClose: () => void;
   onUpdated: () => void;
 }
 
-export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated }: Props) {
-  const [detail, setDetail] = useState<CaseDetailPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+export function CaseDetailModal({ caseId, initialCase, user, offlineMode, onClose, onUpdated }: Props) {
+  const [detail, setDetail] = useState<CaseDetailPayload | null>(
+    initialCase
+      ? {
+          case: initialCase,
+          activities: [],
+          promises: [],
+          payments: [],
+          disputes: [],
+          nudges: [],
+        }
+      : null
+  );
+  const [loading, setLoading] = useState(!initialCase);
+  const visitFormRef = useRef<HTMLFormElement>(null);
   const [revealPii, setRevealPii] = useState(false);
   const [agents, setAgents] = useState<AgentOption[]>([]);
   const [assignAgentId, setAssignAgentId] = useState("");
@@ -81,6 +97,24 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
   const [disputeDesc, setDisputeDesc] = useState("");
 
   const loadDetail = async (reveal = false) => {
+    if (offlineMode || !navigator.onLine) {
+      if (initialCase) {
+        setDetail((prev) =>
+          prev || {
+            case: initialCase,
+            activities: [],
+            promises: [],
+            payments: [],
+            disputes: [],
+            nudges: [],
+          }
+        );
+        setNoteLang(initialCase.preferred_language || "hi-IN");
+        setPayAmount(String(initialCase.overdue_amount || initialCase.emi_amount));
+      }
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await apiFetch<CaseDetailPayload>(
@@ -91,6 +125,16 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
       setPayAmount(String(data.case.overdue_amount || data.case.emi_amount));
       setAssignAgentId(data.case.assigned_agent_id || "");
     } catch (e) {
+      if (!detail && initialCase) {
+        setDetail({
+          case: initialCase,
+          activities: [],
+          promises: [],
+          payments: [],
+          disputes: [],
+          nudges: [],
+        });
+      }
       setStatusMsg(e instanceof Error ? e.message : "Failed to load case");
     } finally {
       setLoading(false);
@@ -346,6 +390,23 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
   if (!detail) return null;
 
   const c = detail.case;
+  const lastVisitPin = detail.activities.find((a) => a.latitude != null && a.longitude != null);
+  const mapsDestination = lastVisitPin
+    ? `${lastVisitPin.latitude},${lastVisitPin.longitude}`
+    : encodeURIComponent(
+        `${c.address_display.replace("(masked)", "").trim()}, ${c.city}, ${c.state} ${c.pin_code}`
+      );
+  const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${mapsDestination}`;
+
+  const copyCheckoutLink = async (relUrl: string) => {
+    const full = `${window.location.origin}${relUrl}`;
+    try {
+      await navigator.clipboard.writeText(full);
+      setStatusMsg(`Payment link copied: ${full}`);
+    } catch {
+      setStatusMsg(`Payment link ready: ${full}`);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center sm:p-4">
@@ -400,6 +461,46 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
 
         {/* Body */}
         <div className="overflow-y-auto p-5 space-y-5 flex-1">
+          {/* Field Agent Mobile Quick-Action Strip */}
+          {user.role !== "executive" && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="nb-btn bg-sky-300 text-slate-950 text-xs py-2.5 px-3 flex items-center justify-center gap-1.5"
+              >
+                <Navigation className="w-4 h-4" /> Navigate
+              </a>
+              <button
+                type="button"
+                onClick={captureGps}
+                disabled={gpsBusy}
+                className="nb-btn bg-rose-200 text-slate-950 text-xs py-2.5 px-3 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <MapPin className="w-4 h-4" /> {gps ? "GPS Stamped" : "GPS Check-in"}
+              </button>
+              <button
+                type="button"
+                disabled={offlineMode}
+                onClick={async () => {
+                  setPayMode("payment_link");
+                  await handleInitiatePayment();
+                }}
+                className="nb-btn bg-emerald-300 text-slate-950 text-xs py-2.5 px-3 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Link2 className="w-4 h-4" /> Generate Pay Link
+              </button>
+              <button
+                type="button"
+                onClick={() => visitFormRef.current?.scrollIntoView({ behavior: "smooth" })}
+                className="nb-btn bg-lime-300 text-slate-950 text-xs py-2.5 px-3 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Mic className="w-4 h-4" /> Visit / Voice / PTP
+              </button>
+            </div>
+          )}
+
           {statusMsg && (
             <div className="text-xs font-bold bg-lime-200 border-2 border-slate-950 text-slate-950 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
               <span>{statusMsg}</span>
@@ -434,9 +535,18 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
               <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                 <div><span className="text-slate-500 font-medium">Phone:</span> <strong>{c.phone_display}</strong></div>
                 <div><span className="text-slate-500 font-medium">Email:</span> <strong>{c.email_display}</strong></div>
+                <div><span className="text-slate-500 font-medium">EMI Amount:</span> <strong>₹{c.emi_amount.toLocaleString("en-IN")}</strong></div>
+                <div><span className="text-slate-500 font-medium">Principal:</span> <strong>₹{c.principal_outstanding.toLocaleString("en-IN")}</strong></div>
                 <div><span className="text-slate-500 font-medium">Overdue:</span> <strong className="text-rose-700 font-black">₹{c.overdue_amount.toLocaleString("en-IN")}</strong></div>
-                <div><span className="text-slate-500 font-medium">Paid:</span> <strong className="text-emerald-700 font-black">₹{c.total_paid.toLocaleString("en-IN")}</strong></div>
-                <div className="col-span-2 font-medium"><span className="text-slate-500">Address:</span> {c.address_display}</div>
+                <div><span className="text-slate-500 font-medium">Total Paid:</span> <strong className="text-emerald-700 font-black">₹{c.total_paid.toLocaleString("en-IN")}</strong></div>
+                <div><span className="text-slate-500 font-medium">Missed EMIs:</span> <strong>{c.missed_emis}</strong></div>
+                <div><span className="text-slate-500 font-medium">Due Date:</span> <strong>{c.due_date || "—"}</strong></div>
+                <div className="col-span-2 font-medium flex flex-wrap items-center justify-between gap-2">
+                  <span><span className="text-slate-500">Address:</span> {c.address_display}</span>
+                  <a href={mapsUrl} target="_blank" rel="noreferrer" className="text-indigo-700 font-black underline inline-flex items-center gap-1">
+                    <Navigation className="w-3 h-3" /> Open Maps
+                  </a>
+                </div>
               </div>
               {(user.role === "l1_manager" || user.role === "l2_manager") && (
                 <div className="pt-2 border-t-2 border-slate-950 flex items-center gap-2">
@@ -495,7 +605,7 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
 
           {/* Field Visit GPS Check-in & Multilingual Borrower Note Capture */}
           {user.role !== "executive" && (
-            <form onSubmit={handleSaveActivity} className="nb-card p-4 space-y-3 bg-[#fffdf7]">
+            <form ref={visitFormRef} onSubmit={handleSaveActivity} className="nb-card p-4 space-y-3 bg-[#fffdf7]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-black uppercase tracking-wide text-slate-950 flex items-center gap-1.5">
                   {offlineMode && <WifiOff className="w-4 h-4 text-amber-600" />}
@@ -737,14 +847,23 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                   Create Link / Capture
                 </button>
                 {lastCheckoutUrl && (
-                  <a
-                    href={lastCheckoutUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-black text-indigo-700 underline"
-                  >
-                    Open Gateway Checkout <ExternalLink className="w-3 h-3" />
-                  </a>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <a
+                      href={lastCheckoutUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-black text-indigo-700 underline"
+                    >
+                      Open Gateway Checkout <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => copyCheckoutLink(lastCheckoutUrl)}
+                      className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 nb-btn bg-white text-slate-950 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" /> Copy Link
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -778,6 +897,39 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                     Route
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Promises to Pay (PTP) History */}
+          {detail.promises.length > 0 && (
+            <div className="nb-card p-4">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-2">
+                Promises-to-Pay (PTP) Tracked ({detail.promises.length})
+              </h4>
+              <div className="space-y-2">
+                {detail.promises.map((ptp) => (
+                  <div key={ptp.id} className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#fffdf7] border-2 border-slate-950 px-3 py-2 rounded-xl">
+                    <div>
+                      <strong>₹{ptp.promised_amount.toLocaleString("en-IN")}</strong> promised for{" "}
+                      <strong>{ptp.promised_date}</strong>
+                      {ptp.escalation_reason && (
+                        <p className="text-[11px] text-rose-700 font-medium mt-0.5">{ptp.escalation_reason}</p>
+                      )}
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 nb-pill text-[10px] uppercase ${
+                        ptp.status === "kept"
+                          ? "bg-emerald-300 text-slate-950"
+                          : ptp.status === "broken"
+                            ? "bg-rose-300 text-slate-950"
+                            : "bg-amber-300 text-slate-950"
+                      }`}
+                    >
+                      {ptp.status}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
           )}
