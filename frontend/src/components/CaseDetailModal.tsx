@@ -72,6 +72,7 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
   const chunksRef = useRef<Blob[]>([]);
 
   const [nudgeChannel, setNudgeChannel] = useState<"whatsapp" | "sms" | "email" | "discord">("whatsapp");
+  const [replyText, setReplyText] = useState("");
   const [payMode, setPayMode] = useState<"payment_link" | "field_upi" | "field_cash">("payment_link");
   const [payAmount, setPayAmount] = useState("");
   const [lastCheckoutUrl, setLastCheckoutUrl] = useState("");
@@ -670,6 +671,39 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                     className="px-2.5 py-1.5 nb-btn bg-white text-slate-950 text-[11px] cursor-pointer"
                   >
                     Test
+                  </button>
+                </div>
+                <div className="pt-2 border-t border-slate-300 flex gap-1.5">
+                  <input
+                    type="text"
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder="Test borrower reply (Hindi/EN)..."
+                    className="flex-1 text-[11px] nb-input px-2 py-1 font-medium"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!replyText.trim()) return;
+                      await apiFetch(`/api/cases/${caseId}/activities`, {
+                        method: "POST",
+                        body: JSON.stringify({
+                          activity_type: "note",
+                          channel: nudgeChannel,
+                          outcome: replyText.toLowerCase().includes("already paid") ? "dispute" : "contacted",
+                          note_text: `[Inbound ${nudgeChannel.toUpperCase()} Reply] ${replyText.trim()}`,
+                          note_language: c.preferred_language,
+                          capture_mode: "typed",
+                        }),
+                      });
+                      setReplyText("");
+                      setStatusMsg("Borrower reply logged; sentiment & risk re-scored.");
+                      await loadDetail(revealPii);
+                      onUpdated();
+                    }}
+                    className="px-2 py-1 nb-btn bg-lime-200 text-slate-950 text-[11px] cursor-pointer"
+                  >
+                    Reply
                   </button>
                 </div>
               </div>

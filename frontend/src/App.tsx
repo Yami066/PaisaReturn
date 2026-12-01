@@ -12,6 +12,8 @@ import {
   LogOut,
   Search,
   MapPin,
+  Plus,
+  Download,
 } from "lucide-react";
 import { apiFetch, getToken, setToken } from "./lib/api";
 import {
@@ -21,6 +23,7 @@ import {
   getOfflineQueue,
 } from "./lib/offline";
 import { LoginView } from "./components/LoginView";
+import { AddCaseModal } from "./components/AddCaseModal";
 import { CaseDetailModal } from "./components/CaseDetailModal";
 import {
   GovernanceAndLearningPanel,
@@ -40,6 +43,7 @@ export function App() {
   const [search, setSearch] = useState("");
   const [channelFilter, setChannelFilter] = useState("");
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
 
   const [offlineMode, setOfflineMode] = useState<boolean>(!navigator.onLine);
   const [queuedCount, setQueuedCount] = useState<number>(getOfflineQueue().length);
@@ -230,6 +234,33 @@ export function App() {
                 <option value="telecall_digital">Telecall + Digital</option>
                 <option value="digital_self_cure">Digital Self-Cure</option>
               </select>
+              {(user.role === "l1_manager" || user.role === "l2_manager") && (
+                <button
+                  onClick={() => setShowAddModal(true)}
+                  className="inline-flex items-center gap-1 text-xs px-3 py-2 nb-btn bg-lime-300 text-slate-950 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> New Account
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  const headers = ["Account", "Borrower", "City", "State", "Pin", "DPD", "MissedEMIs", "Default", "RiskScore", "Channel", "Status", "OverdueINR", "PaidINR", "Sentiment"];
+                  const lines = [
+                    headers.join(","),
+                    ...cases.map((c) =>
+                      [c.loan_account_number, `"${c.borrower_name}"`, c.city, c.state, c.pin_code, c.dpd_days, c.missed_emis, c.is_default, c.risk_score, c.recommended_channel, c.status, c.overdue_amount, c.total_paid, c.sentiment_label].join(",")
+                    ),
+                  ];
+                  const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = "recoveriq_portfolio.csv";
+                  a.click();
+                }}
+                className="inline-flex items-center gap-1 text-xs px-3 py-2 nb-btn bg-white text-slate-950 cursor-pointer"
+              >
+                <Download className="w-4 h-4" /> Export CSV
+              </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -324,6 +355,13 @@ export function App() {
             loadCases();
             setQueuedCount(getOfflineQueue().length);
           }}
+        />
+      )}
+
+      {showAddModal && (
+        <AddCaseModal
+          onClose={() => setShowAddModal(false)}
+          onCreated={loadCases}
         />
       )}
     </div>

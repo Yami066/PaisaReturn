@@ -14,6 +14,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { IndiaGeoMap } from "./IndiaGeoMap";
 import type { AuthUser } from "../types";
 
 interface OverviewData {
@@ -210,6 +211,8 @@ export function OverviewAndFieldPanel({ user }: { user: AuthUser }) {
           </div>
         </div>
       </div>
+
+      <IndiaGeoMap visits={data.live_field_activity} />
     </div>
   );
 }
@@ -287,6 +290,8 @@ export function SentimentPanel({ onOpenCase }: { onOpenCase: (id: string) => voi
 
   return (
     <div className="space-y-5">
+      <IndiaGeoMap cities={data.cities} />
+
       <div className="nb-card p-5">
         <h3 className="text-sm font-black uppercase tracking-wide text-slate-950 flex items-center gap-1.5 mb-1">
           <Smile className="w-4 h-4 text-slate-950" /> State Repayment Mood Overview

@@ -55,12 +55,13 @@ def _call_groq_chat(system_prompt: str, user_prompt: str) -> tuple[str | None, s
                     {"role": "user", "content": user_prompt},
                 ],
                 "temperature": 0.2,
-                "max_tokens": 220,
+                "max_tokens": 600,
             },
-            timeout=10.0,
+            timeout=12.0,
         )
         if resp.status_code == 200:
-            text = resp.json()["choices"][0]["message"]["content"].strip()
+            msg_obj = resp.json()["choices"][0]["message"]
+            text = (msg_obj.get("content") or "").strip()
             if text:
                 return text, f"groq:{model}"
     except Exception:
