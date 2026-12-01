@@ -1,0 +1,5 @@
+loan_account_number,borrower_name,phone,email,address,city,state,pin_code,preferred_language,emi_amount,principal_outstanding,overdue_amount,dpd_days,missed_emis
+LN-NBFC-2001,Aarti Deshpande,+919820445566,aarti.d@example.in,"Dadar West, Mumbai",Mumbai,Maharashtra,400050,mr-IN,11500,150000,34500,72,3
+LN-NBFC-2002,Pranav Kulkarni,+919845445577,pranav.k@example.in,"Indiranagar, Bengaluru",Bengaluru,Karnataka,560034,kn-IN,7800,82000,7800,15,1
+LN-NBFC-2003,Gaurav Bansal,+919811445588,gaurav.b@example.in,"Lajpat Nagar, New Delhi",New Delhi,Delhi,110019,hi-IN,14000,240000,56000,94,4
+LN-NBFC-2001,Aarti Deshpande,+919820445566,aarti.d@example.in,"Dadar West, Mumbai",Mumbai,Maharashtra,400050,mr-IN,11500,150000,34500,72,3
