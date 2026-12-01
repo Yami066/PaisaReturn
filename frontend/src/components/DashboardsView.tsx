@@ -375,6 +375,12 @@ export function GovernanceAndLearningPanel({ user, onRefreshCases }: { user: Aut
   const [policy, setPolicy] = useState<PolicyConfig | null>(null);
   const [audits, setAudits] = useState<AuditEntry[]>([]);
   const [escalations, setEscalations] = useState<{ broken_promises: Array<Record<string, unknown>>; disputes: Array<Record<string, unknown>> } | null>(null);
+  const [stressResult, setStressResult] = useState<{
+    score_pct: number;
+    passed: number;
+    total: number;
+    checks: { id: string; scenario: string; rule: string; pass: boolean; evidence: string }[];
+  } | null>(null);
   const [msg, setMsg] = useState("");
 
   const loadAll = () => {
@@ -684,6 +690,58 @@ export function GovernanceAndLearningPanel({ user, onRefreshCases }: { user: Aut
           </div>
         </div>
       )}
+
+      <div className="nb-card p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-black uppercase tracking-wide text-slate-950">
+              Compliance Guardrail Stress-Test Lab (Recoup AI Pattern)
+            </h3>
+            <p className="text-xs font-medium text-slate-600">
+              Runs live checks against quiet hours, forged gateway webhooks, multilingual NLP, duplicate intake, and PII masking.
+            </p>
+          </div>
+          <button
+            onClick={async () => {
+              const res = await apiFetch<{
+                score_pct: number;
+                passed: number;
+                total: number;
+                checks: { id: string; scenario: string; rule: string; pass: boolean; evidence: string }[];
+              }>("/api/compliance/run-stress-test", { method: "POST" });
+              setStressResult(res);
+              loadAll();
+            }}
+            className="px-3.5 py-2 nb-btn bg-lime-300 text-slate-950 text-xs cursor-pointer"
+          >
+            Run Live Compliance Suite
+          </button>
+        </div>
+        {stressResult && (
+          <div className="space-y-2 pt-2">
+            <div className="text-xs font-black text-slate-950">
+              Result: {stressResult.passed}/{stressResult.total} Guardrails Passing ({stressResult.score_pct}%)
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {stressResult.checks.map((ch) => (
+                <div
+                  key={ch.id}
+                  className={`p-3 rounded-xl border-2 border-slate-950 text-xs ${
+                    ch.pass ? "bg-emerald-200" : "bg-rose-200"
+                  }`}
+                >
+                  <div className="flex justify-between font-black">
+                    <span>{ch.scenario}</span>
+                    <span>{ch.pass ? "PASS" : "FAIL"}</span>
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-800 mt-0.5">{ch.rule}</div>
+                  <div className="text-[11px] text-slate-700 mt-1">{ch.evidence}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="nb-card p-5">
         <h3 className="text-sm font-black uppercase tracking-wide text-slate-950 mb-3">

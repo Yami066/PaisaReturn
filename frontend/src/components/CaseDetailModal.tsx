@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { enqueueOfflineEvent } from "../lib/offline";
+import { CompliantCallConsole } from "./CompliantCallConsole";
 import type { AuthUser, CaseDetailPayload } from "../types";
 
 const LANGUAGES = [
@@ -593,6 +594,17 @@ export function CaseDetailModal({ caseId, user, offlineMode, onClose, onUpdated 
                 </button>
               </div>
             </form>
+          )}
+
+          {/* Compliant Voice Call Console (adapted from Recoup AI) */}
+          {user.role !== "executive" && !offlineMode && (
+            <CompliantCallConsole
+              recoveryCase={c}
+              onLogged={() => {
+                loadDetail(revealPii);
+                onUpdated();
+              }}
+            />
           )}
 
           {/* Nudges, Payments & Disputes */}

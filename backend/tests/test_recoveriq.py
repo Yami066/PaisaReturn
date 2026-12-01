@@ -193,3 +193,25 @@ def test_offline_sync_gps_ptp_escalation_and_sentiment(client: TestClient):
     lb = client.get("/api/dashboard/leaderboard", headers=l1_hdr)
     assert lb.status_code == 200
     assert len(lb.json()) >= 3
+
+
+def test_multilingual_nudges_and_compliance_stress_test(client: TestClient):
+    l1_hdr = _login(client, "l1@recoveriq.in")
+
+    # LN-NBFC-1001 has preferred_language=hi-IN -> nudge body should be localized in Hindi
+    hi_cases = client.get("/api/cases?search=LN-NBFC-1001", headers=l1_hdr).json()
+    assert len(hi_cases) == 1
+    hi_id = hi_cases[0]["id"]
+
+    nudge_res = client.post(
+        f"/api/cases/{hi_id}/nudge",
+        headers=l1_hdr,
+        json={"channel": "whatsapp", "include_payment_link": True, "bypass_quiet_hours_for_test": True},
+    )
+    assert nudge_res.status_code == 200
+    assert "नमस्ते" in nudge_res.json()["message_body"]
+
+    # Compliance stress test lab verifies live invariants
+    stress = client.post("/api/compliance/run-stress-test", headers=l1_hdr)
+    assert stress.status_code == 200
+    assert stress.json()["score_pct"] == 100.0

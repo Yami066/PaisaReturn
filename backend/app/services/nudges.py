@@ -30,6 +30,66 @@ def next_allowed_utc(local_dt: datetime, start_hour: int, end_hour: int) -> date
     return candidate.astimezone(timezone.utc)
 
 
+MULTILINGUAL_TEMPLATES = {
+    "hi-IN": (
+        "नमस्ते {name}, आपके लोन खाते ({acc}) में ₹{amt} की राशि ({dpd} दिन बकाया) शेष है। "
+        "{link_part}"
+    ),
+    "mr-IN": (
+        "नमस्कार {name}, तुमच्या कर्ज खात्यावर ({acc}) ₹{amt} थकबाकी ({dpd} दिवस उशीर) आहे. "
+        "{link_part}"
+    ),
+    "ta-IN": (
+        "வணக்கம் {name}, உங்கள் கடன் கணக்கில் ({acc}) ₹{amt} ({dpd} நாட்கள் தாமதம்) நிலுவையில் உள்ளது. "
+        "{link_part}"
+    ),
+    "te-IN": (
+        "నమస్కారం {name}, మీ లోన్ ఖాతా ({acc}) లో ₹{amt} ({dpd} రోజులు ఆలస్యం) బాకీ ఉంది. "
+        "{link_part}"
+    ),
+    "kn-IN": (
+        "ನಮಸ್ಕಾರ {name}, ನಿಮ್ಮ ಸಾಲದ ಖಾತೆಯಲ್ಲಿ ({acc}) ₹{amt} ({dpd} ದಿನಗಳು ಬಾಕಿ) ಬಾಕಿ ಇದೆ. "
+        "{link_part}"
+    ),
+    "bn-IN": (
+        "নমস্কার {name}, আপনার লোন অ্যাকাউন্টে ({acc}) ₹{amt} ({dpd} দিন বকেয়া) বাকি আছে। "
+        "{link_part}"
+    ),
+    "gu-IN": (
+        "નમસ્તે {name}, તમારા લોન ખાતા ({acc}) માં ₹{amt} ({dpd} દિવસ બાકી) બાકી છે. "
+        "{link_part}"
+    ),
+    "en-IN": (
+        "Dear {name}, your loan account ({acc}) has an overdue balance of ₹{amt} ({dpd} days past due). "
+        "{link_part}"
+    ),
+}
+
+LINK_TAILS = {
+    "hi-IN": ("सुरक्षित भुगतान लिंक: {link}", "कृपया जल्द भुगतान करें।"),
+    "mr-IN": ("सुरक्षित पेमेंट लिंक: {link}", "कृपया लवकरात लवकर भरा."),
+    "ta-IN": ("பாதுகாப்பான கட்டண இணைப்பு: {link}", "தயவுசெய்து விரைவில் செலுத்தவும்."),
+    "te-IN": ("సురక్షిత చెల్లింపు లింక్: {link}", "దయచేసి త్వరగా చెల్లించండి."),
+    "kn-IN": ("ಸುರಕ್ಷಿತ ಪಾವತಿ ಲಿಂಕ್: {link}", "ದಯವಿಟ್ಟು ಶೀಘ್ರದಲ್ಲಿ ಪಾವತಿಸಿ."),
+    "bn-IN": ("নিরাপদ পেমেন্ট লিংক: {link}", "অনুগ্রহ করে দ্রুত পরিশোধ করুন।"),
+    "gu-IN": ("સુરક્ષિત ચુકવણી લિંક: {link}", "કૃપા કરીને વહેલી તકે ચુકવણી કરો."),
+    "en-IN": ("Pay securely here: {link}", "Please settle at your earliest convenience."),
+}
+
+
+def _build_localized_nudge(case: RecoveryCase, payment_link: str | None) -> str:
+    lang = case.preferred_language if case.preferred_language in MULTILINGUAL_TEMPLATES else "en-IN"
+    with_link, without_link = LINK_TAILS[lang]
+    link_part = with_link.format(link=payment_link) if payment_link else without_link
+    return MULTILINGUAL_TEMPLATES[lang].format(
+        name=case.borrower_name,
+        acc=f"••••{case.loan_account_number[-4:]}",
+        amt=f"{case.overdue_amount:,.2f}",
+        dpd=case.dpd_days,
+        link_part=link_part,
+    )
+
+
 def _send_real_email_if_configured(to_email: str, subject: str, body: str) -> tuple[bool, str]:
     if not (settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD and to_email):
         return False, "local_verified_dispatch_log"
@@ -78,11 +138,7 @@ def send_digital_nudge(
         mask_email(recipient_raw) if channel == "email" else mask_phone(recipient_raw)
     )
 
-    msg = custom_message or (
-        f"Dear {case.borrower_name}, your loan account {case.loan_account_number[-4:]} "
-        f"has an overdue balance of ₹{case.overdue_amount:,.2f} ({case.dpd_days} days past due). "
-        + (f"Pay securely here: {payment_link}" if payment_link else "Please settle at your earliest convenience.")
-    )
+    msg = custom_message or _build_localized_nudge(case, payment_link)
 
     # 1. Opt-out or disputed hold
     if case.opted_out or case.status == "disputed":
